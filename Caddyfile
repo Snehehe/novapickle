@@ -1,0 +1,27 @@
+{
+    auto_https disable_redirects
+}
+
+novapickle.app, www.novapickle.app {
+    handle /api/* {
+        reverse_proxy api:3001
+    }
+    handle /uploads/* {
+        reverse_proxy api:3001
+    }
+    handle {
+        reverse_proxy client:80
+    }
+}
+
+:80 {
+    handle /api/* {
+        reverse_proxy api:3001
+    }
+    handle /uploads/* {
+        reverse_proxy api:3001
+    }
+    handle {
+        reverse_proxy client:80
+    }
+}

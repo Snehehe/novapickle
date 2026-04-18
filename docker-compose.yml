@@ -1,0 +1,80 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: novapickle
+      POSTGRES_USER: novapickle
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-novapickle_secret}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U novapickle"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - novapickle_net
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://novapickle:${POSTGRES_PASSWORD:-novapickle_secret}@db:5432/novapickle
+      JWT_SECRET: ${JWT_SECRET:-change_me_in_production}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_PHONE_NUMBER: ${TWILIO_PHONE_NUMBER:-}
+      APP_URL: ${APP_URL:-http://localhost}
+      TZ: America/New_York
+      NODE_ENV: production
+    volumes:
+      - uploads_data:/app/uploads
+    networks:
+      - novapickle_net
+
+  client:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${APP_URL:-http://localhost}/api/v1
+    restart: unless-stopped
+    depends_on:
+      - api
+    networks:
+      - novapickle_net
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - client
+    networks:
+      - novapickle_net
+
+volumes:
+  pg_data:
+  uploads_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  novapickle_net:
+    driver: bridge
